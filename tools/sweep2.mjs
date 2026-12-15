@@ -28,7 +28,7 @@ for (const row of rows) {
 }
 const sessions = [...perFile.values()].filter((list) => list.length >= 10);
 
-const budgets = [1600, 2400, 3200, 4800];
+const budgets = [800, 1200, 1600, 2400];
 const ratios = [1, 1.5, 2, 3, 4];
 
 console.log(`rows=${rows.length} baseline=${baseline.toLocaleString()} sessions=${sessions.length}`);
@@ -41,10 +41,7 @@ for (const inlineChars of budgets) {
       headRatio: 0.55,
       tailRatio: 0.35,
       minTailChars: 300,
-      importantBudgetChars: Math.floor(inlineChars * 0.2),
-      breakJson: true,
-      jsonMinChars: 2000,
-      jsonMinCommas: 24,
+      importantBudgetRatio: 0.4,
       minBlockChars: 400,
     };
     let after = 0;

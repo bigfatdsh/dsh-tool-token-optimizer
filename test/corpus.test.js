@@ -1,9 +1,10 @@
 /**
- * 真实语料不变量测试：把 DSH 历史上真实产生过的 2000+ 条工具结果逐条跑一遍，
- * 证明压缩策略在**真实数据**上也不丢结构、不丢报错、不丢可恢复路径。
+ * 代表性语料不变量测试：把仓库内合成代表性语料逐条跑一遍，
+ * 证明压缩策略在**合成代表性数据**上也不丢结构、不丢报错、不丢可恢复路径。
  *
- * 语料目录默认取仓库内的 `.corpus/raw`（由 `tools/extract-corpus.mjs` 从本机会话
- * 日志解压得到）。目录不存在时整组测试跳过——它验证的是真实数据，不参与 CI 门禁。
+ * 语料目录默认取仓库内 `test/fixtures/corpus`（由 `tools/gen-corpus.mjs` 生成的
+ * **合成代表性语料**，覆盖真实工具结果形状且不含用户数据）。仍可用
+ * `DSH_OPTIMIZER_CORPUS` 指向旧真实语料目录做可选对照。
  *
  * @module dsh-tool-token-optimizer/test/corpus
  */
@@ -17,10 +18,10 @@ import { loadRows } from '../lib/replay-core.js';
 import { estimateContent } from '../lib/tokens.js';
 import { optimizeResult } from '../lib/policy.js';
 import { findRecoveryPath, isImportantLine } from '../lib/retain.js';
-import { compactText, decodeText, normalizeNewlines, stripTrailingSpaces } from '../lib/text.js';
+import { decodeText, normalizeNewlines, stripTrailingSpaces } from '../lib/text.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, '..', '..', '.corpus', 'raw');
+const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, 'fixtures', 'corpus');
 const hasCorpus = existsSync(corpusDir);
 
 /** 与插件默认值一致的策略。 */
@@ -68,33 +69,23 @@ const joinText = (content) =>
     .map((block) => block.text)
     .join('\n');
 
-test('真实语料：无损层可精确还原（逐条解码比对）', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：默认路径逐字节保真（未裁剪结果不改变原文）', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let checked = 0;
-  let exact = 0;
   for (const row of rows) {
     if (row.isError || row.text.length === 0) continue;
     const result = optimizeResult({ tool: row.tool, content: row.content, isError: row.isError }, OPTIONS);
-    // 只看“纯无损”的结果：发生预算裁剪的结果，中段本来就靠取回路径，不在此列。
-    if (!result.changed || result.steps.includes('retain-middle')) continue;
-    const decoded = result.content
-      .filter((block) => block?.type === 'text')
-      .map((block) => decodeText(block.text))
-      .join('\n');
-    // 唯一的单向步骤是空行折叠：≥4 个连续换行折成 3 个（空行数量不携带语义，
-    // 但确实无法从成品反推出原数量）。比对时把两边都归一到同一形态，
-    // 其余字符必须逐字节一致。
-    const canonical = (text) => text.replace(/\n{3,}/g, '\n\n\n');
-    const original = canonical(stripTrailingSpaces(normalizeNewlines(row.text)));
-    assert.equal(canonical(decoded), original, `${row.tool}: 无损层必须可精确还原（空行数量除外）`);
+    // 默认关闭 losslessNormalize：所有未触发预算裁剪的结果都必须 unchanged 且逐字节不动。
+    if (result.steps.includes('retain-middle')) continue;
+    assert.equal(result.changed, false, `${row.tool}: 默认路径不应仅规范化就 changed`);
+    assert.deepEqual(result.content, row.content, `${row.tool}: 默认路径不得改写原文`);
     checked += 1;
-    exact += decoded === original ? 1 : 0;
   }
-  assert.ok(checked > 30, `应有足够多的纯无损样本，实际 ${checked}`);
-  console.log(`    lossless results decoded back exactly: ${exact}/${checked}`);
+  assert.ok(checked > 350, `应覆盖大量未裁剪结果，实际 ${checked}`);
+  console.log(`    default-path byte-preserving results: ${checked}`);
 });
 
-test('真实语料：结果永不放大、块结构永不改变', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：结果永不放大、块结构永不改变', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   assert.ok(rows.length > 1000, `语料应有上千条结果，实际 ${rows.length}`);
   let optimized = 0;
@@ -107,9 +98,15 @@ test('真实语料：结果永不放大、块结构永不改变', { skip: !hasCo
       estimateContent(result.content) <= estimateContent(row.content),
       `${row.tool}: 压缩后不得变大`,
     );
-    assert.equal(result.content.length, row.content.length, `${row.tool}: 块数量不得变化`);
-    for (const [index, block] of result.content.entries()) {
-      assert.equal(block.type, row.content[index].type, `${row.tool}: 块类型与顺序不得变化`);
+    if (result.content.length !== row.content.length) {
+      // v1.2.0 允许在单块预算装不下最小说明时合并文本块；富内容块必须原样保序。
+      const richBefore = row.content.filter((block) => block.type !== 'text');
+      const richAfter = result.content.filter((block) => block.type !== 'text');
+      assert.deepEqual(richAfter, richBefore, `${row.tool}: 合并文本块时富内容块不得变化`);
+    } else {
+      for (const [index, block] of result.content.entries()) {
+        assert.equal(block.type, row.content[index].type, `${row.tool}: 块类型与顺序不得变化`);
+      }
     }
     if (result.changed) {
       optimized += 1;
@@ -124,7 +121,7 @@ test('真实语料：结果永不放大、块结构永不改变', { skip: !hasCo
   );
 });
 
-test('真实语料：read 结果要么逐字节不变，要么可精确还原，且续读 footer 永不丢', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：read 结果要么逐字节不变，要么可精确还原，且续读 footer 永不丢', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir).filter((row) => row.tool === 'read' && row.text.includes('<path>') && !row.isError);
   assert.ok(rows.length > 100, `应有足够多的 read 样本，实际 ${rows.length}`);
   let identical = 0;
@@ -158,7 +155,7 @@ test('真实语料：read 结果要么逐字节不变，要么可精确还原，
   console.log(`    read results: ${identical} identical, ${reversible} exactly reversible, ${elided} elided (footer kept)`);
 });
 
-test('真实语料：被裁剪的结果绝不切进行中间（保留部分都是完整行）', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：被裁剪的结果绝不切进行中间（保留部分都是完整行）', { skip: !hasCorpus && '语料不存在' }, () => {
   const { rows, nested } = rawRows();
   let checked = 0;
   let hardCut = 0;
@@ -176,8 +173,8 @@ test('真实语料：被裁剪的结果绝不切进行中间（保留部分都�
     //
     // 允许的例外只有两种，且都必须是**被明确标注**的退化：
     //   a) 整个结果没有行结构（单行块）——没有"完整行"可言；
-    //   b) 那一行**自己就超过给它分配的预算**，此时按字符截断并在行尾留下
-    //      `…[line clipped]` 标记。绝不静默地把一行切一半。
+    //   b) 那一行**自己就超过给它分配的预算**，此时按字符截断并留下
+    //      `⟨…+N⟩` / `⟨+N…⟩` / `⟨…+N…⟩` 标记。绝不静默地把一行切一半。
     const headLine = lines[at - 1];
     const tailLine = at + 1 < lines.length ? lines[at + 1] : null;
     const singleLineBlock = !row.text.includes('\n');
@@ -185,23 +182,20 @@ test('真实语料：被裁剪的结果绝不切进行中间（保留部分都�
       hardCut += 1;
       continue;
     }
-    // 比较基准 = **仅施加无损层之后**的文本：无损层会引入 `⟨dup ×N⟩` 这类自己的标记，
-    // 也会把裸 `\r`（终端覆盖写）规范化，拿原始字节比对必然误报。
-    const lossless = compactText(row.text, { enableJsonBreak: false });
-    const normalizedOriginal = lossless.changed ? lossless.text : stripTrailingSpaces(normalizeNewlines(row.text));
-    const clippedHead =
-      headLine.includes('[line clipped]') || headLine.includes('⟨…+') || headLine.includes('⟨+');
+    // 默认关闭 losslessNormalize，保留的头尾行必须是原文里的逐字节行。
+    const normalizedOriginal = row.text;
+    const clippedHead = headLine.includes('⟨…+') || headLine.includes('⟨+');
     if (clippedHead) clippedLines += 1;
     assert.equal(
-      clippedHead || normalizedOriginal.includes(stripTrailingSpaces(normalizeNewlines(headLine))),
+      clippedHead || normalizedOriginal.includes(headLine),
       true,
       `${row.tool}: 头部末行被切半且没有截断标记: ${JSON.stringify(headLine.slice(0, 60))}`,
     );
     if (tailLine !== null && tailLine.length > 0) {
-      const clippedTail = tailLine.includes('[line clipped]') || tailLine.includes('⟨+') || tailLine.includes('⟨…+');
+      const clippedTail = tailLine.includes('⟨+') || tailLine.includes('⟨…+');
       if (clippedTail) clippedLines += 1;
       assert.equal(
-        clippedTail || normalizedOriginal.includes(stripTrailingSpaces(normalizeNewlines(tailLine))),
+        clippedTail || normalizedOriginal.includes(tailLine),
         true,
         `${row.tool}: 尾部首行被切半: ${JSON.stringify(tailLine.slice(0, 60))}`,
       );
@@ -215,7 +209,7 @@ test('真实语料：被裁剪的结果绝不切进行中间（保留部分都�
   );
 });
 
-test('真实语料：图片等富内容块逐字节保留', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：图片等富内容块逐字节保留', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let checked = 0;
   for (const row of rows) {
@@ -229,7 +223,7 @@ test('真实语料：图片等富内容块逐字节保留', { skip: !hasCorpus &
   console.log(`    rich-content results checked: ${checked}`);
 });
 
-test('真实语料：失败结果逐字节不变', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：失败结果逐字节不变', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   const failures = rows.filter((row) => row.isError);
   assert.ok(failures.length > 0, '语料里应含失败结果');
@@ -241,7 +235,7 @@ test('真实语料：失败结果逐字节不变', { skip: !hasCorpus && '语料
   console.log(`    failures checked: ${failures.length}`);
 });
 
-test('真实语料：DSH 自己的可恢复路径必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：DSH 自己的可恢复路径必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let checked = 0;
   for (const row of rows) {
@@ -255,7 +249,7 @@ test('真实语料：DSH 自己的可恢复路径必须保留', { skip: !hasCorp
   console.log(`    recovery paths checked: ${checked}`);
 });
 
-test('真实语料：可疑行要么原样保留，要么被精确计数说明', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：可疑行要么原样保留，要么被精确计数说明', { skip: !hasCorpus && '语料不存在' }, () => {
   const { rows, nested } = rawRows();
   let checked = 0;
   let droppedLines = 0;
@@ -296,7 +290,7 @@ test('真实语料：可疑行要么原样保留，要么被精确计数说明',
   );
 });
 
-test('真实语料：DSH 的结构标记行（[stderr]/[exit code: N]/截断提示）必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：DSH 的结构标记行（[stderr]/[exit code: N]/截断提示）必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
   const MARKER = /^\[(?:stderr|exit code|timed out|killed by signal|stopped|result truncated|output truncated|some output was dropped)[^\]]*\]$/;
   const rows = loadRows(corpusDir);
   let checked = 0;
@@ -331,7 +325,7 @@ test('真实语料：DSH 的结构标记行（[stderr]/[exit code: N]/截断提�
   );
 });
 
-test('真实语料：read 的结构（path/type/content/footer）必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：read 的结构（path/type/content/footer）必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir).filter((row) => row.tool === 'read' && row.text.includes('<path>'));
   assert.ok(rows.length > 0, '语料里应有 read 结果');
   for (const row of rows) {
@@ -339,9 +333,8 @@ test('真实语料：read 的结构（path/type/content/footer）必须保留', 
     const after = joinText(result.content);
     const path = /<path>[\s\S]*?<\/path>/.exec(row.text)[0];
     assert.equal(after.includes(path), true, 'read 的 <path> 必须保留');
-    // 只要求"输入端存在的标记必须活下来"：本机同时装着 dsh-exec-optimizer，
-    // 语料里有 178 条结果在进入本插件之前就已经被它裁过（信封本来就没了）。
-    // 那种行要求本插件变出 `<type>` 是不合理的，也会掩盖真正的问题。
+    // 只要求"输入端存在的标记必须活下来"：语料里可能混有进入本插件前就已被
+    // 其它层裁剪过的历史结果，不能要求本插件凭空变出原本不存在的信封标记。
     for (const marker of ['<type>file</type>', '<content>', '</content>']) {
       if (!row.text.includes(marker)) continue;
       assert.equal(after.includes(marker), true, `read 的结构标记 ${marker} 必须保留`);
@@ -354,7 +347,7 @@ test('真实语料：read 的结构（path/type/content/footer）必须保留', 
   console.log(`    read envelopes checked: ${rows.length}`);
 });
 
-test('真实语料：grep 的头部与文件路径必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：grep 的头部与文件路径必须保留', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir).filter((row) => row.tool === 'grep' && /^Found \d+/.test(row.text));
   for (const row of rows) {
     const result = optimizeResult({ tool: row.tool, content: row.content, isError: row.isError }, OPTIONS);
@@ -368,7 +361,7 @@ test('真实语料：grep 的头部与文件路径必须保留', { skip: !hasCor
   console.log(`    grep results checked: ${rows.length}`);
 });
 
-test('真实语料：被裁剪的结果必须给出取回提示', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：被裁剪的结果必须给出取回提示', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let retained = 0;
   for (const row of rows) {

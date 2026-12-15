@@ -19,7 +19,7 @@
         # 字符省 19.8%，改动其中 8.3%（1,069/12,861）；被裁剪结果的中位成品长度 1,090
         # 字符。端到端请求面省 2.6%（140 会话、11,130 次请求）。
         inlineChars: 1200
-        # 可疑行（错误/失败/警告/堆栈）预算占比；实际额度不低于 400 字符。
+        # 可疑行（错误/失败/警告/堆栈）预算占当前预算的比例：floor(maxChars × ratio)。
         importantBudgetRatio: 0.4
         # 被裁剪时头部/尾部的占比：尾部留下结论、报错与 DSH 自己的可恢复路径。
         headRatio: 0.55
@@ -27,8 +27,13 @@
         # 需要更宽松预算的工具可以在这里单独覆盖，例如：
         #   toolBudgets: { read: 4000 }
         toolBudgets: {}
+        # 默认真实保真原文：只有显式设为 true 才启用会改写 CRLF/行尾空白的规范化。
+        losslessNormalize: false
         logSavings: false
-        # 可恢复性：把被裁掉的中段落成文件，说明行给出可直接 read 的路径。
+        persistStats: true
+        # 可恢复性：把被裁掉的中段落成 `<recoveryDir>/spill/<16hex>.txt`（目录 0700、
+        # 文件 0600、带 sentinel 归属校验），说明行给出可直接 read 的完整路径；
+        # 路径放不进预算时自动退回下面的 hint。
         recovery: spill
         recoveryTtlHours: 168
         recoveryMaxMB: 200

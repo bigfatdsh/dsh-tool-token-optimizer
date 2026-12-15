@@ -19,7 +19,7 @@ import { loadRows } from '../lib/replay-core.js';
 import { estimateContent } from '../lib/tokens.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, '..', '..', '.corpus', 'raw');
+const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, 'fixtures', 'corpus');
 const hasCorpus = existsSync(corpusDir);
 
 /** 搭建一个只实现所需能力的上下文，并安装插件。 */
@@ -34,7 +34,7 @@ function install(overrides = {}) {
     },
     logger: { info() {}, warn() {} },
   };
-  apply(ctx, { inlineChars: 1600, ...overrides });
+  apply(ctx, { inlineChars: 1200, ...overrides });
   const listener = listeners.find((item) => item.event === 'tools/post-execute');
   assert.ok(listener !== undefined, '必须注册 tools/post-execute');
   assert.equal(listener.options?.prepend, true, '必须以 prepend 注册，才能看到下游处理后的最终内容');
@@ -59,7 +59,7 @@ async function through(run, row) {
 const rowsOf = (tool, predicate = () => true) =>
   loadRows(corpusDir).filter((row) => row.tool === tool && row.chars > 0 && predicate(row));
 
-test('真实 read 结果：信封、行号、续读 footer 在插件挂载后仍完整', { skip: !hasCorpus && '语料不存在' }, async () => {
+test('代表性 read 结果：信封、行号、续读 footer 在插件挂载后仍完整', { skip: !hasCorpus && '语料不存在' }, async () => {
   const run = install();
   const rows = rowsOf('read', (row) => row.text.includes('<path>'));
   assert.ok(rows.length > 0);
@@ -77,7 +77,7 @@ test('真实 read 结果：信封、行号、续读 footer 在插件挂载后仍
   console.log(`    read results through the hook: ${checked}`);
 });
 
-test('真实 bash 结果：stderr 分节、退出码标记、截断提示在插件挂载后仍完整', { skip: !hasCorpus && '语料不存在' }, async () => {
+test('代表性 bash 结果：stderr 分节、退出码标记、截断提示在插件挂载后仍完整', { skip: !hasCorpus && '语料不存在' }, async () => {
   const run = install();
   const rows = rowsOf('bash');
   assert.ok(rows.length > 100);
@@ -105,7 +105,7 @@ test('真实 bash 结果：stderr 分节、退出码标记、截断提示在插�
   console.log(`    bash results: stderr sections ${withStderr}, exit markers ${withExit}`);
 });
 
-test('真实 web_fetch 结果：不可信内容声明与 URL/状态头必须保留', { skip: !hasCorpus && '语料不存在' }, async () => {
+test('代表性 web_fetch 结果：不可信内容声明与 URL/状态头必须保留', { skip: !hasCorpus && '语料不存在' }, async () => {
   const run = install();
   const rows = rowsOf('web_fetch');
   assert.ok(rows.length > 10);
@@ -121,7 +121,7 @@ test('真实 web_fetch 结果：不可信内容声明与 URL/状态头必须保�
   console.log(`    web_fetch results through the hook: ${rows.length}`);
 });
 
-test('真实 plugin_manager / cordis_inspect 结果：大 JSON 被裁剪后仍是可解析片段', { skip: !hasCorpus && '语料不存在' }, async () => {
+test('代表性 plugin_manager / cordis_inspect 结果：大 JSON 被裁剪后仍是可解析片段', { skip: !hasCorpus && '语料不存在' }, async () => {
   const run = install();
   const rows = [...rowsOf('plugin_manager'), ...rowsOf('cordis_inspect_query'), ...rowsOf('cordis_inspect_list')];
   assert.ok(rows.length > 10);
@@ -138,7 +138,7 @@ test('真实 plugin_manager / cordis_inspect 结果：大 JSON 被裁剪后仍�
   console.log(`    inspect/manager results: ${rows.length} total, ${changed} trimmed`);
 });
 
-test('真实语料整体：经插件处理后，模型读到的 token 不超过原文', { skip: !hasCorpus && '语料不存在' }, async () => {
+test('合成语料整体：经插件处理后，模型读到的 token 不超过原文', { skip: !hasCorpus && '语料不存在' }, async () => {
   const run = install();
   const rows = loadRows(corpusDir);
   let before = 0;

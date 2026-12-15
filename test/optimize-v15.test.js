@@ -52,7 +52,7 @@ test('超长行在词边界收刀，不制造半个标识符', () => {
     maxChars: 700,
     tool: 'bash',
   });
-  const clipped = /(\S+) …\[line clipped\]/.exec(result.text);
+  const clipped = /(\S+) ⟨…\+\d+⟩/.exec(result.text);
   if (clipped !== null) {
     assert.match(clipped[1], /^[\w.'"`/-]+$/, `截断点应落在词边界：${clipped[1]}`);
   }
@@ -77,7 +77,7 @@ test('预算填充：成品贴近内联预算，而不是只用一半', () => {
   assert.ok(out.length <= OPTIONS.inlineChars, `不得超过预算，实际 ${out.length}`);
 });
 
-test('findRecoveryPath 认识 dsh-exec-optimizer 的 spill 路径', () => {
-  const text = '[... 1234 chars omitted by dsh-exec-optimizer (kept 500 head + 300 tail).\n\nFull text: /tmp/spill/abc.txt — read it with offset/limit]';
+test('findRecoveryPath 认识通用的 Full text spill 路径', () => {
+  const text = '[... 1234 chars omitted (kept 500 head + 300 tail).\n\nFull text: /tmp/spill/abc.txt — read it with offset/limit]';
   assert.equal(findRecoveryPath(text), '/tmp/spill/abc.txt');
 });

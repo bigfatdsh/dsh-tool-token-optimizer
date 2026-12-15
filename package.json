@@ -1,9 +1,9 @@
 {
   "name": "dsh-tool-token-optimizer",
-  "version": "1.1.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
-  "description": "把工具调用联动的 token 消耗压到最低，同时保证读到的结果信息量不变：结果落盘前做无损规范化，超预算时保留头 + 尾 + 全部报错行并给出精确取回路径。",
+  "description": "把工具调用联动的 token 消耗压到最低，同时默认逐字节保真原文：超预算时保留头 + 尾 + 全部报错行并给出精确取回路径；真实 Cordis 统计服务 + 输入栏图标入口按需查看会话省量；可选中段落盘与显式开启的可选规范化。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -25,31 +25,48 @@
     "./replay-core": "./lib/replay-core.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./docs/*": "./docs/*"
+    "./docs/*": "./docs/*",
+    "./client": "./client.js"
   },
   "files": [
     "lib",
+    "client.js",
     "tools",
     "test",
     "docs",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "test:unit": "node --test \"test/text.test.js\" \"test/retain.test.js\" \"test/plugin.test.js\" \"test/tokens.test.js\"",
+    "test:unit": "node --test \"test/text.test.js\" \"test/retain.test.js\" \"test/plugin.test.js\" \"test/v12.test.js\" \"test/v12-review.test.js\" \"test/v12-boundary.test.js\" \"test/v13.test.js\" \"test/tokens.test.js\"",
+    "gen:corpus": "node tools/gen-corpus.mjs",
+    "bench:corpus": "node tools/bench-corpus.mjs",
     "replay": "node tools/replay.mjs",
     "sweep": "node tools/sweep2.mjs",
     "surface": "node tools/replay-surface.mjs",
     "pack": "pnpm pack"
   },
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
+  },
   "meta": {
     "title": "工具结果省量 Tool Result Optimizer",
-    "description": "工具结果落盘前压缩：无损规范化 + 头尾与报错行保留 + 中段落盘（可直接 read）；v1.1 起说明行 100% 给出取回路径，长单行不再造伪行，预算与算术双重硬约束。"
+    "description": "工具结果落盘前压缩：默认逐字节保真，超预算保留头尾与报错行并说明省略量；可选中段落盘；真实 Cordis 统计服务 + 输入栏图标入口按需查看会话省量；可复现合成语料基准。"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   }
 }

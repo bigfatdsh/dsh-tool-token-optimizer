@@ -30,17 +30,14 @@ const flag = (name, fallback) => {
   const at = args.indexOf(name);
   return at === -1 ? fallback : Number(args[at + 1]);
 };
-const inlineChars = flag('--inline', 2400);
+const inlineChars = flag('--inline', 1200);
 
 const options = {
   inlineChars,
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: Math.floor(inlineChars * 0.2),
-  breakJson: true,
-  jsonMinChars: 2000,
-  jsonMinCommas: 24,
+  importantBudgetRatio: 0.4,
   minBlockChars: 400,
 };
 

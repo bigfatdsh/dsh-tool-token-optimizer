@@ -8,7 +8,7 @@
  *   node tools/bench.mjs [raw-jsonl-dir] [--runs N]
  *
  * 输出：
- * - 真实语料 2596 条结果的总耗时与单条 P50/P95/最大耗时；
+ * - 语料结果（默认仓库内合成代表性语料，可用参数/环境变量指向历史真实语料）的总耗时与单条 P50/P95/最大耗时；
  * - 按结果大小分档的耗时（确认随长度线性、无二次爆炸）；
  * - 最坏情况（40k 字符单行、40k 行多行、紧凑 JSON）的单条耗时；
  * - 与 DSH 一次工具调用基线（本地 bash 进程启动约 5–20 ms、网络类工具数百 ms）的对比。
@@ -20,17 +20,17 @@ import { loadRows } from '../lib/replay-core.js';
 import { optimizeResult } from '../lib/policy.js';
 
 const args = process.argv.slice(2);
-const dir = args.find((value) => !value.startsWith('--')) ?? '../.corpus/raw';
+const dir = args.find((value) => !value.startsWith('--')) ?? 'test/fixtures/corpus';
 const runsAt = args.indexOf('--runs');
 const runs = runsAt === -1 ? 3 : Number(args[runsAt + 1]);
 
 const OPTIONS = {
-  inlineChars: 1600,
+  inlineChars: 1200,
   triggerRatio: 1,
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: 640,
+  importantBudgetRatio: 0.4,
   toolBudgets: {},
   minBlockChars: 400,
 };
@@ -47,7 +47,7 @@ function percentile(sorted, ratio) {
 const rows = loadRows(dir);
 console.log(`语料：${rows.length} 条真实工具结果，${runs} 轮\n`);
 
-// ---- 1) 真实语料逐条计时 --------------------------------------------------------
+// ---- 1) 语料逐条计时 ----------------------------------------------------------
 const timings = [];
 let totalChars = 0;
 const perRow = [];
@@ -61,7 +61,7 @@ for (const row of rows) {
 }
 timings.sort((a, b) => a - b);
 const total = timings.reduce((sum, value) => sum + value, 0);
-console.log('【真实语料】');
+console.log('【语料】');
 console.log(`  总耗时        ${total.toFixed(1)} ms（${runs} 轮合计见下）`);
 console.log(`  单条 平均     ${(total / rows.length).toFixed(3)} ms`);
 console.log(`  单条 P50      ${percentile(timings, 0.5).toFixed(3)} ms`);

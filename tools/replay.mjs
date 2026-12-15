@@ -27,7 +27,7 @@ const flag = (name, fallback) => {
 };
 const perStep = args.includes('--step');
 const topN = Number(flag('--top', 5));
-const inlineChars = Number(flag('--inline', 1600));
+const inlineChars = Number(flag('--inline', 1200));
 /** `--budgets bash=1000,read=2400` → `{ bash: 1000, read: 2400 }`。 */
 const toolBudgets = Object.fromEntries(
   String(flag('--budgets', ''))
@@ -43,7 +43,7 @@ const policy = {
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: Math.max(400, Math.floor(inlineChars * 0.4)),
+  importantBudgetRatio: 0.4,
   toolBudgets,
   minBlockChars: 400,
 };

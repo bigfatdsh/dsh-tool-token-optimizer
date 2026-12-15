@@ -35,7 +35,7 @@ if (dir === undefined) {
   console.error('usage: node tools/cache-audit.mjs <raw-jsonl-dir> [--json out.json]');
   process.exit(2);
 }
-const charBudget = Number(process.env.DSH_OPTIMIZER_INLINE ?? 1600);
+const charBudget = Number(process.env.DSH_OPTIMIZER_INLINE ?? 1200);
 
 /** 读一份会话日志的全部事件。 */
 function readEvents(file) {

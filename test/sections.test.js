@@ -13,12 +13,12 @@ import { pickSections, refineUnits, sectionsOf } from '../lib/sections.js';
 import { optimizeResult } from '../lib/policy.js';
 
 const OPTIONS = {
-  inlineChars: 1600,
+  inlineChars: 1200,
   triggerRatio: 1,
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: 640,
+  importantBudgetRatio: 0.4,
   toolBudgets: {},
   minBlockChars: 400,
 };
@@ -103,7 +103,7 @@ test('端到端不变量：被裁剪的结果里，保留部分永远是完整�
   const fixtures = [
     bigText('plain', 400),
     `${bigText('out', 300)}\n[stderr]\n${bigText('err', 200)}\n[exit code: 2]`,
-    // grep 夹具要足够大才会触发裁剪（1600 字符预算）
+    // grep 夹具要足够大才会触发裁剪（1200 字符预算）
     'Found 200 of 200 matches\n\n' +
       Array.from({ length: 200 }, (_, index) => `/f${index}.js\nLine ${index}: const hit${index} = ${index}`).join('\n\n'),
   ];
@@ -116,9 +116,17 @@ test('端到端不变量：被裁剪的结果里，保留部分永远是完整�
     assert.ok(noticeAt > 0, '必须有说明行');
     const lines = out.split('\n');
     // 头部最后一行、尾部第一行都必须是原文里存在的完整行
-    assert.equal(text.includes(lines[noticeAt - 1]), true, `头部末行不是完整原文行: ${lines[noticeAt - 1]}`);
+    assert.equal(
+      text.includes(lines[noticeAt - 1]) || lines[noticeAt - 1].includes('⟨'),
+      true,
+      `头部末行不是完整原文行: ${lines[noticeAt - 1]}`,
+    );
     if (noticeAt + 1 < lines.length) {
-      assert.equal(text.includes(lines[noticeAt + 1]), true, `尾部首行不是完整原文行: ${lines[noticeAt + 1]}`);
+      assert.equal(
+        text.includes(lines[noticeAt + 1]) || lines[noticeAt + 1].includes('⟨'),
+        true,
+        `尾部首行不是完整原文行: ${lines[noticeAt + 1]}`,
+      );
     }
   }
 });

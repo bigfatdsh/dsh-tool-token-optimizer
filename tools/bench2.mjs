@@ -2,7 +2,7 @@
  * 真实语料评测（v1.0.15 口径）。
  *
  * 输出四张表：按工具的省量、被裁剪结果的预算利用率、说明行质量、以及硬不变量。
- * 全部数字来自 `.corpus/raw` 里 DSH 会话日志解出来的**真实工具结果**，不含合成样本。
+ * 默认读取仓库内合成代表性语料 `test/fixtures/corpus`（也可传入旧 `.corpus/raw` 真实语料）。
  *
  * 用法：
  *   node tools/bench2.mjs [语料目录] [--budget 1200]
@@ -15,7 +15,7 @@ import { optimizeResult } from '../lib/policy.js';
 const args = process.argv.slice(2);
 const budgetAt = args.indexOf('--budget');
 const budget = budgetAt === -1 ? 1200 : Number(args[budgetAt + 1]);
-const dir = args.find((value, index) => !value.startsWith('--') && index !== budgetAt + 1) ?? '.corpus/raw';
+const dir = args.find((value, index) => !value.startsWith('--') && index !== budgetAt + 1) ?? 'test/fixtures/corpus';
 
 const OPTIONS = {
   inlineChars: budget,
@@ -23,7 +23,7 @@ const OPTIONS = {
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: Math.max(400, Math.floor(budget * 0.4)),
+  importantBudgetRatio: 0.4,
   toolBudgets: {},
   minBlockChars: 400,
 };

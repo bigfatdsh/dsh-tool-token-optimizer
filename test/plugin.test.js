@@ -2,9 +2,9 @@
  * 插件集成测试：把 `apply` 装到一个最小的 Cordis 风格上下文上，验证
  * `tools/post-execute` 监听器的真实行为——包括最关键的“绝不伤害工具调用本身”。
  *
- * 这里刻意复刻宿主的**作用域结构**：根上一个处理器，每个 agent 一个作用域处理器，
- * 二者共享同一个处理器实例。DSH 的 agent 作用域是隔离的，`tools/post-execute` 只在
- * agent 作用域派发，所以“每 agent 装一次”是必需的，而不是可选优化。
+ * 这里复刻宿主的**根作用域**：插件只注册一个根监听器。DSH 0.3.0-rc.2 的 scope
+ * 过滤器会放行无标签根上下文，agent 作用域派发的事件同样会命中根监听器；插件不再
+ * 向 `agent.ctx` 注入监听器，因此重载/禁用不会把旧 handler 留在 agent 上。
  *
  * @module dsh-tool-token-optimizer/test/plugin
  */
@@ -103,11 +103,11 @@ const bigText = (label, lines) =>
 const run = (handler, exec, result, nextDecision = { kind: 'accept' }) =>
   handler(exec, result, async () => nextDecision);
 
-test('插件只声明 agents 依赖，不依赖 tools 服务', () => {
-  assert.deepEqual(inject, ['agents']);
+test('插件不声明额外服务依赖', () => {
+  assert.deepEqual(inject, []);
 });
 
-test('根与 agent 作用域都会注册 post-execute，且都是 prepend', () => {
+test('只在根作用域注册 post-execute（prepend），不向 agent 注入监听器', () => {
   const ctx = createContext();
   apply(ctx, {});
   const rootListeners = ctx.listeners.filter((item) => item.event === 'tools/post-execute');
@@ -117,31 +117,40 @@ test('根与 agent 作用域都会注册 post-execute，且都是 prepend', () =
   const agent = createAgent('session-abcdef12');
   const agentCtx = ctx.createAgent(agent);
   const scoped = agentCtx.listeners.filter((item) => item.event === 'tools/post-execute');
-  assert.equal(scoped.length, 1, 'agent 作用域必须装一份');
-  assert.equal(scoped[0].options.prepend, true);
+  assert.equal(scoped.length, 0, '不得再向 agent 作用域注册第二份监听器');
+  assert.deepEqual(
+    ctx.injected.map((item) => item.services),
+    [['webServer']],
+    '根上仅注入可选的 webServer；不得向 agentCtx 注入',
+  );
+  assert.deepEqual(
+    ctx.listeners.map((item) => item.event),
+    ['tools/post-execute'],
+    '根上只挂 post-execute，不监听 agent/created',
+  );
 });
 
-test('插件晚于 agent 启动时，也会补装已存在的 agent', () => {
+test('插件晚于 agent 启动时也不再补装 agent 监听器', () => {
   const agent = createAgent('session-existing');
   const ctx = createContext({ agents: [agent] });
   apply(ctx, {});
-  assert.equal(agent.ctx.listeners.filter((item) => item.event === 'tools/post-execute').length, 1);
+  assert.equal(agent.ctx.listeners.filter((item) => item.event === 'tools/post-execute').length, 0);
+  assert.deepEqual(ctx.injected.map((item) => item.services), [['webServer']]);
 });
 
-test('同一 agent 收到多次 created 事件只装一次', () => {
+test('多次 created 事件不会产生任何 agent 监听器', () => {
   const ctx = createContext();
   apply(ctx, {});
   const agent = createAgent('session-once');
   ctx.createAgent(agent);
   ctx.createAgent(agent);
-  assert.equal(agent.ctx.listeners.filter((item) => item.event === 'tools/post-execute').length, 1);
+  assert.equal(agent.ctx.listeners.filter((item) => item.event === 'tools/post-execute').length, 0);
 });
 
-test('agent 作用域处理器裁剪大结果，并给出取回路径', async () => {
+test('根作用域处理器裁剪大结果，并给出取回路径', async () => {
   const ctx = createContext();
   apply(ctx, { inlineChars: 1200 });
-  const agent = createAgent('session-trim');
-  const handler = ctx.scopedHandler(ctx.createAgent(agent));
+  const handler = ctx.rootHandler();
   const result = okResult(bigText('body', 400));
   const decision = await run(handler, { name: 'bash' }, result);
   assert.equal(decision.kind, 'accept');
@@ -158,15 +167,13 @@ test('小结果完全不动，且不产生任何决策变更', async () => {
   assert.deepEqual(decision, { kind: 'accept' });
 });
 
-test('同一条结果被根与 agent 两处注册同时命中时只处理一次', async () => {
+test('同一结果对象重复派发只处理一次（幂等）', async () => {
   const ctx = createContext();
   apply(ctx, { inlineChars: 1200 });
-  const agent = createAgent('session-both');
-  const scoped = ctx.scopedHandler(ctx.createAgent(agent));
   const root = ctx.rootHandler();
   const result = okResult(bigText('body', 400));
   const first = await run(root, { name: 'bash' }, result);
-  const second = await run(scoped, { name: 'bash' }, result);
+  const second = await run(root, { name: 'bash' }, result);
   assert.equal(first.content[0].text.includes('[…] omitted'), true);
   assert.deepEqual(second, { kind: 'accept' }, '第二次必须放行，不能二次压缩');
   assert.equal(ctx.toolTokenOptimizerStats.snapshot().optimized, 1);

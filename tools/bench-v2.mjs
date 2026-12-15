@@ -85,7 +85,7 @@ function run(impl, list) {
     for (const line of out.split('\n')) {
       if (line.includes('[…] omitted')) continue;
       if (row.text.includes(line)) continue;
-      if (line.includes('[line clipped]') || line.includes('⟨…+') || line.includes('⟨+')) continue;
+      if (line.includes('⟨…+') || line.includes('⟨+')) continue;
       stats.fakeLines += 1;
       break;
     }

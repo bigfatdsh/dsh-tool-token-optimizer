@@ -1,10 +1,8 @@
 /**
- * 无损规范化测试：每一条都验证「语义等价」，而不只是「变小了」。
+ * 可选规范化测试（默认关闭；开启后会改写 CRLF/裸 CR/行尾空白/空行数量）。
  *
- * 等价口径：
- * - 折叠类变换必须能从结果反推回原文的长度或行数；
- * - 规范化类变换必须证明 `normalize(结果) === normalize(原文)`；
- * - 净收益闸门必须证明“绝不放大”。
+ * 这里验证的是“改写后落在同一个规范形、折叠信息可解码、永不放大”，
+ * **不是**逐字节无损；默认路径的字节保真测试见 `v12.test.js`。
  *
  * @module dsh-tool-token-optimizer/test/text
  */
@@ -21,13 +19,7 @@ import {
   stripTrailingSpaces,
 } from '../lib/text.js';
 
-/**
- * 无损变换的不动点：连续施加规范化直到稳定。
- *
- * 用它作为“语义等价”的判据：两份文本在这个口径下逐字节相同，就意味着它们携带的
- * 行序列信息完全相同——差别只剩行尾空白、换行风格与超长空行这类终端排版噪声。
- * 重复行折叠会把次数写回文本，单独在下面的用例与属性测试里验证。
- */
+/** 规范形不动点：连续施加规范化直到稳定（仅用于验证“规范形等价”）。 */
 function canonical(text) {
   let current = text;
   for (let round = 0; round < 4; round += 1) {
@@ -75,7 +67,7 @@ test('collapseDuplicateRuns 保留首末锚点，且可精确还原', () => {
   assert.equal(decodeText(collapseDuplicateRuns(mixed)), mixed);
 });
 
-test('decodeText 精确还原全部无损变换（除排版噪声）', () => {
+test('decodeText 还原到规范形（不恢复换行风格与行尾空白）', () => {
   const fixtures = [
     'a\r\nb   \r\nc',
     'x\n\n\n\n\n\ny',
@@ -84,7 +76,7 @@ test('decodeText 精确还原全部无损变换（除排版噪声）', () => {
     'plain text',
   ];
   for (const fixture of fixtures) {
-    const compacted = compactText(fixture, { jsonMinChars: 10_000 });
+    const compacted = compactText(fixture);
     assert.equal(decodeText(compacted.text), canonical(fixture), `还原必须落在规范形: ${JSON.stringify(fixture)}`);
   }
 });
@@ -126,7 +118,7 @@ test('压缩是幂等的：对已压缩文本再压一次不再变化', () => {
   }
 });
 
-test('属性测试：随机“日志”文本永不放大、永不改变规范化语义', () => {
+test('属性测试：随机“日志”文本永不放大、规范化后落在同一规范形', () => {
   let seed = 0x2f6e2b1;
   const random = () => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -145,8 +137,7 @@ test('属性测试：随机“日志”文本永不放大、永不改变规范�
     const text = lines.join(random() < 0.3 ? '\r\n' : '\n');
     const result = compactText(text);
     assert.ok(result.text.length <= text.length, `round ${round}: 结果不得大于原文`);
-    // 无损折叠类变换（行尾空白、CR、空行超限折叠、连续重复行折叠）整体**可精确还原**：
-    // 解码结果必须与原文在同一“规范形”下逐字节一致。
+    // 解码结果必须与原文在同一“规范形”下逐字节一致（原文的 CR/行尾空白已不可恢复）。
     assert.equal(decodeText(result.text), canonical(text), `round ${round}: 必须可精确还原`);
   }
 });

@@ -21,20 +21,19 @@ import test from 'node:test';
 import { loadRows } from '../lib/replay-core.js';
 import { optimizeResult } from '../lib/policy.js';
 import { importantPriority, isImportantLine, retainMiddle } from '../lib/retain.js';
-import { compactText, normalizeNewlines, stripTrailingSpaces } from '../lib/text.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, '..', '..', '.corpus', 'raw');
+const corpusDir = process.env.DSH_OPTIMIZER_CORPUS ?? join(here, 'fixtures', 'corpus');
 const hasCorpus = existsSync(corpusDir);
 
 /** 与插件默认值一致的策略。 */
 const OPTIONS = {
-  inlineChars: 1600,
+  inlineChars: 1200,
   triggerRatio: 1,
   headRatio: 0.55,
   tailRatio: 0.35,
   minTailChars: 300,
-  importantBudgetChars: Math.max(400, Math.floor(1600 * 0.4)),
+  importantBudgetRatio: 0.4,
   toolBudgets: {},
   minBlockChars: 400,
 };
@@ -72,9 +71,9 @@ test('末行永不消失：即使它自己就超过整个尾部预算', () => {
   const filler = Array.from({ length: 120 }, (_, i) => `line ${i + 1}: routine filler content here`);
   const conclusion = `SUMMARY: FINAL CONCLUSION ${'x'.repeat(860)}`;
   const text = [...filler, conclusion].join('\n');
-  const result = retainMiddle(text, { maxChars: 1600, ...OPTIONS });
+  const result = retainMiddle(text, { maxChars: 1200, ...OPTIONS });
   assert.equal(result.changed, true);
-  assert.ok(result.text.length <= 1600, `必须不超过预算，实际 ${result.text.length}`);
+  assert.ok(result.text.length <= 1200, `必须不超过预算，实际 ${result.text.length}`);
   // 结论行要么整行在，要么以缓存的"可判断前缀"出现（长度不足以放下整行时才截断）。
   assert.ok(
     result.text.includes('SUMMARY: FINAL CONCLUSION'),
@@ -85,9 +84,9 @@ test('末行永不消失：即使它自己就超过整个尾部预算', () => {
 test('单行超长的末行：留下的是这一行的开头，而不是尾部填充', () => {
   const padding = Array.from({ length: 200 }, (_, i) => `row ${i}: ${'p'.repeat(30)}`);
   const huge = `AssertionError: expected 200 to equal 404 :: ${'z'.repeat(2000)}`;
-  const result = retainMiddle([...padding, huge].join('\n'), { maxChars: 1600, ...OPTIONS });
+  const result = retainMiddle([...padding, huge].join('\n'), { maxChars: 1200, ...OPTIONS });
   assert.ok(result.changed);
-  assert.ok(result.text.length <= 1600);
+  assert.ok(result.text.length <= 1200);
   assert.ok(result.text.includes('AssertionError: expected 200 to equal 404'), '首行片段必须留下');
 });
 
@@ -160,7 +159,7 @@ test('行号单调：保留的行按原文顺序出现，不出现 121 行排在
   }
 });
 
-test('真实语料：每一个块都不超过 inlineChars（上界是硬的）', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：每一个块都不超过 inlineChars（上界是硬的）', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let trimmed = 0;
   let worst = 0;
@@ -187,7 +186,7 @@ test('真实语料：每一个块都不超过 inlineChars（上界是硬的）',
   console.log(`    blocks within inlineChars: ${trimmed} trimmed results (worst ${worst} via ${worstTool})`);
 });
 
-test('真实语料：原文首行与末行在成品里仍可定位（结论与格式不消失）', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：原文首行与末行在成品里仍可定位（结论与格式不消失）', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let checked = 0;
   let missingLast = 0;
@@ -197,8 +196,7 @@ test('真实语料：原文首行与末行在成品里仍可定位（结论与�
     const result = optimizeResult({ tool: row.tool, content: row.content, isError: row.isError }, OPTIONS);
     if (!result.steps.includes('retain-middle')) continue;
     checked += 1;
-    const lossless = compactText(row.text, { enableJsonBreak: false });
-    const original = lossless.changed ? lossless.text : stripTrailingSpaces(normalizeNewlines(row.text));
+    const original = row.text;
     const after = joinText(result.content);
     const first = original.split('\n')[0];
     const last = original.split('\n').at(-1);
@@ -220,7 +218,7 @@ test('真实语料：原文首行与末行在成品里仍可定位（结论与�
   assert.equal(missingFirst, 0, `有 ${missingFirst} 条结果的格式行（首行）不可定位`);
 });
 
-test('真实语料：可疑行优先于普通行，警告先于报错被放弃', { skip: !hasCorpus && '语料不存在' }, () => {
+test('代表性语料（合成）：可疑行优先于普通行，警告先于报错被放弃', { skip: !hasCorpus && '语料不存在' }, () => {
   const rows = loadRows(corpusDir);
   let checked = 0;
   let priorityRespected = 0;

@@ -32,7 +32,9 @@ test('空配置得到全部默认值', () => {
     importantBudgetRatio: 0.4,
     toolBudgets: {},
     skipTools: [],
+    losslessNormalize: false,
     logSavings: false,
+    persistStats: false,
     recovery: 'hint',
     recoveryDir: '',
     recoveryTtlHours: 168,
@@ -56,6 +58,14 @@ test('越界与类型错误被拒绝并给出字段名', () => {
   assert.match(validate({ skipTools: [1] }).issues[0].message, /skipTools\[0\] must be a string/);
   assert.match(validate({ toolBudgets: { read: 'big' } }).issues[0].message, /toolBudgets\.read/);
   assert.match(validate('nope').issues[0].message, /config must be an object/);
+});
+
+test('recovery 只接受 hint 或 spill，其它字符串被拒绝', () => {
+  assert.equal(validate({ recovery: 'hint' }).issues, undefined);
+  assert.equal(validate({ recovery: 'spill' }).issues, undefined);
+  const result = validate({ recovery: 'disk' });
+  assert.ok(Array.isArray(result.issues));
+  assert.match(result.issues[0].message, /recovery must be one of: hint, spill/);
 });
 
 test('合法覆盖被保留，未给出的字段补默认值', () => {
